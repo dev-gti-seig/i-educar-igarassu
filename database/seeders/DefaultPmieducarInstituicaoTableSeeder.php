@@ -17,15 +17,15 @@ class DefaultPmieducarInstituicaoTableSeeder extends Seeder
         DB::table('pmieducar.instituicao')->insert([
             'cod_instituicao' => 1,
             'ref_usuario_cad' => 1,
-            'ref_idtlog' => 'RUA',
-            'ref_sigla_uf' => 'SC',
-            'cep' => 88820000,
-            'cidade' => 'Modelópolis',
-            'bairro' => 'Centro',
-            'logradouro' => 'Rua João Paulo Segundo',
-            'nm_responsavel' => 'Secretaria de Educação e Cultura',
+            'ref_idtlog' => 'Rua',
+            'ref_sigla_uf' => 'PE',
+            'cep' => 53605095,
+            'cidade' => 'Igarassu',
+            'bairro' => 'Campina de Feira',
+            'logradouro' => 'Rua Maria Hayde',
+            'nm_responsavel' => 'Secretaria Municipal de Educação',
             'data_cadastro' => now(),
-            'nm_instituicao' => 'Prefeitura Municipal de Modelópolis',
+            'nm_instituicao' => 'Prefeitura Municipal de Igarassu',
         ]);
     }
 }
