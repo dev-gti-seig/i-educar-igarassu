@@ -31,6 +31,7 @@ class ImportIgarassuDataFromXlsCommand extends Command
     public function handle()
     {
         try {
+            // TODO: Adicionar transaction.
             $filename = './database/xlsx/' . $this->argument('filename');
 
             // TODO: Adicionar validação para a inexistência de arquivo.
@@ -45,31 +46,182 @@ class ImportIgarassuDataFromXlsCommand extends Command
             $errorCount = 0;
             $spreadsheet = IOFactory::load($filename);
 
-            $educationLevelsCreation = $this->importEducationLevels($spreadsheet);
-            $successCount += $educationLevelsCreation['success'];
-            $skippedCount += $educationLevelsCreation['skipped'];
-            $errorCount += $educationLevelsCreation['error'];
+            // $educationLevelsCreation = $this->importEducationLevels($spreadsheet);
+            // $successCount += $educationLevelsCreation['success'];
+            // $skippedCount += $educationLevelsCreation['skipped'];
+            // $errorCount += $educationLevelsCreation['error'];
 
-            $educationTypesCreation = $this->importEducationTypes($spreadsheet);
-            $successCount += $educationTypesCreation['success'];
-            $skippedCount += $educationTypesCreation['skipped'];
-            $errorCount += $educationTypesCreation['error'];
+            // $educationTypesCreation = $this->importEducationTypes($spreadsheet);
+            // $successCount += $educationTypesCreation['success'];
+            // $skippedCount += $educationTypesCreation['skipped'];
+            // $errorCount += $educationTypesCreation['error'];
 
-            $regimeTypesCreation = $this->importRegimeTypes($spreadsheet);
-            $successCount += $regimeTypesCreation['success'];
-            $skippedCount += $regimeTypesCreation['skipped'];
-            $errorCount += $regimeTypesCreation['error'];
+            // $regimeTypesCreation = $this->importRegimeTypes($spreadsheet);
+            // $successCount += $regimeTypesCreation['success'];
+            // $skippedCount += $regimeTypesCreation['skipped'];
+            // $errorCount += $regimeTypesCreation['error'];
 
-            $classTypesCreation = $this->importClassTypes($spreadsheet);
-            $successCount += $classTypesCreation['success'];
-            $skippedCount += $classTypesCreation['skipped'];
-            $errorCount += $classTypesCreation['error'];
+            // $classTypesCreation = $this->importClassTypes($spreadsheet);
+            // $successCount += $classTypesCreation['success'];
+            // $skippedCount += $classTypesCreation['skipped'];
+            // $errorCount += $classTypesCreation['error'];
+
+            // $stageTypesCreation = $this->importStages($spreadsheet);
+            // $successCount += $stageTypesCreation['success'];
+            // $skippedCount += $stageTypesCreation['skipped'];
+            // $errorCount += $stageTypesCreation['error'];
+
+            $coursesCreation = $this->importCourses($spreadsheet);
+            $successCount += $coursesCreation['success'];
+            $skippedCount += $coursesCreation['skipped'];
+            $errorCount += $coursesCreation['error'];
 
             $this->info("Records created succesfully: {$successCount} | Skipped records: {$skippedCount} | Error records: {$errorCount}");
         } catch (\Exception $e) {
             $this->error($e->getMessage());
         }
     }
+
+     // Importando etapas.
+    private function importCourses(Spreadsheet $spreadsheet)
+    {
+        $spreadsheet->setActiveSheetIndexByName('Cursos');
+        $activeSheet = $spreadsheet->getActiveSheet();
+        $successCount = 0;
+        $skippedCount = 0;
+        $errorCount = 0;
+
+        foreach ($activeSheet->getRowIterator(2) as $row) {
+            $cellIteratopr = $row->getCellIterator();
+            $cellIteratopr->setIterateOnlyExistingCells(true);
+
+            $lineData = [];
+            foreach ($cellIteratopr as $cell) {
+                $value = $cell->getValue();
+                if ($value !== null && trim((string) $value) !== '') {
+                    $lineData[$cell->getColumn()] = $value;
+                }
+            }
+
+            if (empty($lineData)) {
+                $skippedCount++;
+                continue;
+            }
+
+            $name = $lineData['A'] ?? null;
+            $educationLevel = $lineData['B'] ?? null;
+            $educationType = $lineData['C'] ?? null;
+            $regimeType = $lineData['D'] ?? null;
+            $acronym = $lineData['E'] ?? null;
+            $stages = $lineData['F'] ?? null;
+            $timeRemaining = $lineData['G'] ?? null;
+            $workload = $lineData['H'] ?? null;
+            $modality = $lineData['I'] ?? null;
+
+            $boundRegime = \App\Models\LegacyRegimeType::where('nm_tipo', strtoupper($regimeType))->first(['cod_tipo_regime']);
+            $boundEducationLevel = \App\Models\LegacyEducationLevel::where('nm_nivel', strtoupper($educationLevel))->first(['cod_nivel_ensino']);
+            $boundEducationType = \App\Models\LegacyEducationType::where('nm_tipo', strtoupper($educationType))->first(['cod_tipo_ensino']);
+
+            $courseData = [
+                'ref_usuario_cad' => 1,
+                'ref_cod_tipo_regime' => $boundRegime->cod_tipo_regime,
+                'ref_cod_nivel_ensino' => $boundEducationLevel->cod_nivel_ensino,
+                'ref_cod_tipo_ensino' => $boundEducationType->cod_tipo_ensino,
+                'nm_curso' => ucwords($name),
+                'sgl_curso' => ucwords($acronym),
+                'qtd_etapas' => (int) $stages,
+                'carga_horaria' => (float) $workload,
+                'padrao_ano_escolar' => 1,
+                'hora_falta' => (int) $timeRemaining,
+                'ref_usuario_exc' => 1,
+                'modalidade_curso' => 1,
+                'multi_seriado' => 1 ? $boundRegime->tipo_regime == "SERIADO" : 0,
+                'ativo' => 1,
+                'ref_cod_instituicao' => LegacyInstitution::first(['cod_instituicao'])->cod_instituicao,
+                'importar_curso_pre_matricula' => strtoupper($modality) == "REGULAR" ? 1 : 0, // TODO: Rever isto.
+            ];
+
+            // dd($courseData);
+            
+            if(\App\Models\LegacyCourse::where($courseData)->exists()) {
+               $skippedCount++;
+               continue;
+            }
+            
+            DB::table('pmieducar.curso')->insert([
+                ...$courseData,
+                'data_cadastro' => now(),
+            ]);
+
+            $successCount++;
+        }
+
+        return [
+            'success' => $successCount,
+            'skipped' => $skippedCount,
+            'error' => $errorCount,
+        ];
+    }
+
+
+    // Importando etapas.
+    private function importStages(Spreadsheet $spreadsheet)
+    {
+        $spreadsheet->setActiveSheetIndexByName('Etapas');
+        $activeSheet = $spreadsheet->getActiveSheet();
+        $successCount = 0;
+        $skippedCount = 0;
+        $errorCount = 0;
+
+        foreach ($activeSheet->getRowIterator(2) as $row) {
+            $cellIteratopr = $row->getCellIterator();
+            $cellIteratopr->setIterateOnlyExistingCells(true);
+
+            $lineData = [];
+            foreach ($cellIteratopr as $cell) {
+                $value = $cell->getValue();
+                if ($value !== null && trim((string) $value) !== '') {
+                    $lineData[$cell->getColumn()] = $value;
+                }
+            }
+
+            if (empty($lineData)) {
+                $skippedCount++;
+                continue;
+            }
+
+            $name = $lineData['A'] ?? null;
+            $stagesNumber = $lineData['B'] ?? null;
+
+            $stageData = [
+                'ref_usuario_exc' => 1,
+                'ref_usuario_cad' => 1,
+                'nm_tipo' => ucwords($name),
+                'num_etapas' => (int) $stagesNumber,
+                'ativo' => 1,
+                'ref_cod_instituicao' => LegacyInstitution::first(['cod_instituicao'])->cod_instituicao,
+            ];
+            
+            if(\App\Models\LegacyStageType::where($stageData)->exists()) {
+               $skippedCount++;
+               continue;
+            }
+            
+            DB::table('pmieducar.modulo')->insert([
+                ...$stageData,
+                'data_cadastro' => now(),
+            ]);
+
+            $successCount++;
+        }
+
+        return [
+            'success' => $successCount,
+            'skipped' => $skippedCount,
+            'error' => $errorCount,
+        ];
+    }
+
 
     // Importando tipos de turma.
     private function importClassTypes(Spreadsheet $spreadsheet)
@@ -105,7 +257,7 @@ class ImportIgarassuDataFromXlsCommand extends Command
                 'nm_tipo' => ucwords($name),
                 'sgl_tipo' => ucwords($name),
                 'ativo' => 1,
-                'ref_cod_instituicao' => LegacyInstitution::first(['id'])->id,
+                'ref_cod_instituicao' => LegacyInstitution::first(['cod_instituicao'])->cod_instituicao,
             ];
             
             if(\App\Models\LegacySchoolClassType::where($classTypeData)->exists()) {
@@ -162,7 +314,7 @@ class ImportIgarassuDataFromXlsCommand extends Command
                 'ref_usuario_cad' => 1,
                 'nm_tipo' => ucwords($name),
                 'ativo' => 1,
-                'ref_cod_instituicao' => LegacyInstitution::first(['id'])->id,
+                'ref_cod_instituicao' => LegacyInstitution::first(['cod_instituicao'])->cod_instituicao,
             ];
             
             if(\App\Models\LegacyEducationType::where($regimeTypeData)->exists()) {
@@ -219,7 +371,7 @@ class ImportIgarassuDataFromXlsCommand extends Command
                 'nm_tipo' => ucwords($name),
                 'ativo' => 1,
                 'atividade_complementar' => 0,
-                'ref_cod_instituicao' => LegacyInstitution::first(['id'])->id,
+                'ref_cod_instituicao' => LegacyInstitution::first(['cod_instituicao'])->cod_instituicao,
             ];
             
             if(\App\Models\LegacyEducationType::where($educationTypeData)->exists()) {
@@ -275,7 +427,7 @@ class ImportIgarassuDataFromXlsCommand extends Command
                 'ref_usuario_cad' => 1,
                 'nm_nivel' => ucwords($name),
                 'ativo' => 1,
-                'ref_cod_instituicao' => LegacyInstitution::first(['id'])->id,
+                'ref_cod_instituicao' => LegacyInstitution::first(['cod_instituicao'])->cod_instituicao,
             ];
             
             if(\App\Models\LegacyEducationLevel::where($educationLevelData)->exists()) {
