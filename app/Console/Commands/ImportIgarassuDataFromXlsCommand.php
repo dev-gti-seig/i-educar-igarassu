@@ -50,10 +50,196 @@ class ImportIgarassuDataFromXlsCommand extends Command
             $skippedCount += $educationLevelsCreation['skipped'];
             $errorCount += $educationLevelsCreation['error'];
 
+            $educationTypesCreation = $this->importEducationTypes($spreadsheet);
+            $successCount += $educationTypesCreation['success'];
+            $skippedCount += $educationTypesCreation['skipped'];
+            $errorCount += $educationTypesCreation['error'];
+
+            $regimeTypesCreation = $this->importRegimeTypes($spreadsheet);
+            $successCount += $regimeTypesCreation['success'];
+            $skippedCount += $regimeTypesCreation['skipped'];
+            $errorCount += $regimeTypesCreation['error'];
+
+            $classTypesCreation = $this->importClassTypes($spreadsheet);
+            $successCount += $classTypesCreation['success'];
+            $skippedCount += $classTypesCreation['skipped'];
+            $errorCount += $classTypesCreation['error'];
+
             $this->info("Records created succesfully: {$successCount} | Skipped records: {$skippedCount} | Error records: {$errorCount}");
         } catch (\Exception $e) {
             $this->error($e->getMessage());
         }
+    }
+
+    // Importando tipos de turma.
+    private function importClassTypes(Spreadsheet $spreadsheet)
+    {
+        $spreadsheet->setActiveSheetIndexByName('TiposDeTurma');
+        $activeSheet = $spreadsheet->getActiveSheet();
+        $successCount = 0;
+        $skippedCount = 0;
+        $errorCount = 0;
+
+        foreach ($activeSheet->getRowIterator(2) as $row) {
+            $cellIteratopr = $row->getCellIterator();
+            $cellIteratopr->setIterateOnlyExistingCells(true);
+
+            $lineData = [];
+            foreach ($cellIteratopr as $cell) {
+                $value = $cell->getValue();
+                if ($value !== null && trim((string) $value) !== '') {
+                    $lineData[$cell->getColumn()] = $value;
+                }
+            }
+
+            if (empty($lineData)) {
+                $skippedCount++;
+                continue;
+            }
+
+            $name = $lineData['A'] ?? null;
+
+            $classTypeData = [
+                'ref_usuario_exc' => 1,
+                'ref_usuario_cad' => 1,
+                'nm_tipo' => ucwords($name),
+                'sgl_tipo' => ucwords($name),
+                'ativo' => 1,
+                'ref_cod_instituicao' => LegacyInstitution::first(['id'])->id,
+            ];
+            
+            if(\App\Models\LegacySchoolClassType::where($classTypeData)->exists()) {
+               $skippedCount++;
+               continue;
+            }
+            
+            DB::table('pmieducar.turma_tipo')->insert([
+                ...$classTypeData,
+                'data_cadastro' => now(),
+            ]);
+
+            $successCount++;
+        }
+
+        return [
+            'success' => $successCount,
+            'skipped' => $skippedCount,
+            'error' => $errorCount,
+        ];
+    }
+
+
+    // Importando tipos de regimes.
+    private function importRegimeTypes(Spreadsheet $spreadsheet)
+    {
+        $spreadsheet->setActiveSheetIndexByName('TiposDeRegime');
+        $activeSheet = $spreadsheet->getActiveSheet();
+        $successCount = 0;
+        $skippedCount = 0;
+        $errorCount = 0;
+
+        foreach ($activeSheet->getRowIterator(2) as $row) {
+            $cellIteratopr = $row->getCellIterator();
+            $cellIteratopr->setIterateOnlyExistingCells(true);
+
+            $lineData = [];
+            foreach ($cellIteratopr as $cell) {
+                $value = $cell->getValue();
+                if ($value !== null && trim((string) $value) !== '') {
+                    $lineData[$cell->getColumn()] = $value;
+                }
+            }
+
+            if (empty($lineData)) {
+                $skippedCount++;
+                continue;
+            }
+
+            $name = $lineData['A'] ?? null;
+
+            $regimeTypeData = [
+                'ref_usuario_exc' => 1,
+                'ref_usuario_cad' => 1,
+                'nm_tipo' => ucwords($name),
+                'ativo' => 1,
+                'ref_cod_instituicao' => LegacyInstitution::first(['id'])->id,
+            ];
+            
+            if(\App\Models\LegacyEducationType::where($regimeTypeData)->exists()) {
+               $skippedCount++;
+               continue;
+            }
+            
+            DB::table('pmieducar.tipo_regime')->insert([
+                ...$regimeTypeData,
+                'data_cadastro' => now(),
+            ]);
+
+            $successCount++;
+        }
+
+        return [
+            'success' => $successCount,
+            'skipped' => $skippedCount,
+            'error' => $errorCount,
+        ];
+    }
+
+    // Importando tipos de ensino.
+    private function importEducationTypes(Spreadsheet $spreadsheet)
+    {
+        $spreadsheet->setActiveSheetIndexByName('TiposDeEnsino');
+        $activeSheet = $spreadsheet->getActiveSheet();
+        $successCount = 0;
+        $skippedCount = 0;
+        $errorCount = 0;
+
+        foreach ($activeSheet->getRowIterator(2) as $row) {
+            $cellIteratopr = $row->getCellIterator();
+            $cellIteratopr->setIterateOnlyExistingCells(true);
+
+            $lineData = [];
+            foreach ($cellIteratopr as $cell) {
+                $value = $cell->getValue();
+                if ($value !== null && trim((string) $value) !== '') {
+                    $lineData[$cell->getColumn()] = $value;
+                }
+            }
+
+            if (empty($lineData)) {
+                $skippedCount++;
+                continue;
+            }
+
+            $name = $lineData['A'] ?? null;
+
+            $educationTypeData = [
+                'ref_usuario_exc' => 1,
+                'ref_usuario_cad' => 1,
+                'nm_tipo' => ucwords($name),
+                'ativo' => 1,
+                'atividade_complementar' => 0,
+                'ref_cod_instituicao' => LegacyInstitution::first(['id'])->id,
+            ];
+            
+            if(\App\Models\LegacyEducationType::where($educationTypeData)->exists()) {
+               $skippedCount++;
+               continue;
+            }
+            
+            DB::table('pmieducar.tipo_ensino')->insert([
+                ...$educationTypeData,
+                'data_cadastro' => now(),
+            ]);
+
+            $successCount++;
+        }
+
+        return [
+            'success' => $successCount,
+            'skipped' => $skippedCount,
+            'error' => $errorCount,
+        ];
     }
 
     // Importando níveis de ensino.
