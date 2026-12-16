@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Models\LegacyInstitution;
+use DateTime;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -81,13 +82,18 @@ class ImportIgarassuDataFromXlsCommand extends Command
             $skippedCount += $rolesCreation['skipped'];
             $errorCount += $rolesCreation['error'];
 
+            $phisicalPeopleCreation = $this->importPhisicalPeople($spreadsheet);
+            $successCount += $phisicalPeopleCreation['success'];
+            $skippedCount += $phisicalPeopleCreation['skipped'];
+            $errorCount += $phisicalPeopleCreation['error'];
+
             $this->info("Records created succesfully: {$successCount} | Skipped records: {$skippedCount} | Error records: {$errorCount}");
         } catch (\Exception $e) {
             $this->error($e->getMessage());
         }
     }
 
-    // Importando etapas.
+    // Importando pessoas físicas.
     private function importPhisicalPeople(Spreadsheet $spreadsheet)
     {
         $spreadsheet->setActiveSheetIndexByName('PessoasFisicas');
@@ -114,7 +120,6 @@ class ImportIgarassuDataFromXlsCommand extends Command
             }
 
             $name = $this->removeNonDigits($lineData['A']) ?? null;
-            $cpf = $lineData['B'] ?? null;
             $birthDate = $lineData['C'] ?? null;
             $role = $lineData['D'] ?? null;
 
@@ -126,26 +131,67 @@ class ImportIgarassuDataFromXlsCommand extends Command
                 'operacao' => 'I',
             ];
 
-            if (\App\Models\LegacyRole::where('nm_funcao', $personData['nm_funcao'])->exists()) {
+            if (\App\Models\LegacyPerson::where('nome', $personData['nome'])->exists()) {
                 $skippedCount++;
                 continue;
             }
 
-            $person = DB::table('pmieducar.pessoa')->insertGetId([
+            $person = DB::table('cadastro.pessoa')->insertGetId([
                 ...$personData,
                 'data_cad' => now(),
-            ]);
+            ], 'idpes');
 
             $phisicalData = [
-                'data_nasc' => $birthDate,
+                'data_nasc' => $birthDate != null ? DateTime::createFromFormat('d/m/Y', $birthDate)?->format('Y-m-d') : '2000-01-01',
                 'sexo' => 'M',
                 'idpes' => $person,
                 'pais_residencia' => 76,
                 'localizacao_diferenciada' => 0,
                 'ativo' => 1,
                 'ref_usuario_exc' => 1,
-                'zona_de_localizacao_censo' => 1
+                'zona_localizacao_censo' => 1,
+                'origem_gravacao' => 'M',
+                'operacao' => 'I',
             ];
+
+             if (\App\Models\LegacyIndividual::where('idpes', $phisicalData['idpes'])->exists()) {
+                $skippedCount++;
+                continue;
+            }
+
+            $phisic = DB::table('cadastro.fisica')->insertGetId([
+                ...$phisicalData,
+                'data_cad' => now(),
+            ], 'idpes');
+
+            $boundRole = \App\Models\LegacyRole::where('nm_funcao', strtoupper($role))->first();
+
+            $employeeData = [
+                'ref_cod_instituicao' => LegacyInstitution::first(['cod_instituicao'])->cod_instituicao,
+                'carga_horaria' => 42,
+                'ativo' => 1,
+                'cod_servidor' => $phisic,
+                'data_cadastro' => now()
+            ];
+
+            $employee = DB::table('pmieducar.servidor')->insertGetId([
+                ...$employeeData,
+            ], 'cod_servidor');
+
+            $employeeRoleData = [
+                'ref_cod_servidor' => $employee,
+                'ref_cod_funcao' => $boundRole->cod_funcao,
+                'ref_ref_cod_instituicao' => LegacyInstitution::first(['cod_instituicao'])->cod_instituicao,
+            ];
+
+            if(\App\Models\LegacyEmployeeRole::where('ref_cod_funcao', $employeeRoleData['ref_cod_funcao'])->exists()) {
+                $skippedCount++;
+                continue;
+            }
+
+            DB::table('pmieducar.servidor_funcao')->insert([
+                ...$employeeRoleData,
+            ]);
 
             $successCount++;
         }
@@ -157,7 +203,7 @@ class ImportIgarassuDataFromXlsCommand extends Command
         ];
     }
 
-    // Importando etapas.
+    // Importando funções.
     private function importRoles(Spreadsheet $spreadsheet)
     {
         $spreadsheet->setActiveSheetIndexByName('Funcoes');
@@ -215,7 +261,7 @@ class ImportIgarassuDataFromXlsCommand extends Command
         ];
     }
 
-    // Importando etapas.
+    // Importando cursos.
     private function importCourses(Spreadsheet $spreadsheet)
     {
         $spreadsheet->setActiveSheetIndexByName('Cursos');
