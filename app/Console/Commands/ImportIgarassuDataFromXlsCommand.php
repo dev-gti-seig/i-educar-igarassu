@@ -90,6 +90,7 @@ class ImportIgarassuDataFromXlsCommand extends Command
         $successCount = 0;
         $skippedCount = 0;
         $errorCount = 0;
+        $testeData = [];
 
         foreach ($activeSheet->getRowIterator(2) as $row) {
             $cellIteratopr = $row->getCellIterator();
@@ -108,15 +109,15 @@ class ImportIgarassuDataFromXlsCommand extends Command
                 continue;
             }
 
-            $name = $lineData['A'] ?? null;
-            $educationLevel = $lineData['B'] ?? null;
-            $educationType = $lineData['C'] ?? null;
-            $regimeType = $lineData['D'] ?? null;
-            $acronym = $lineData['E'] ?? null;
+            $name = $this->removeNonDigits($lineData['A']) ?? null;
+            $educationLevel = $this->removeNonDigits($lineData['B']) ?? null;
+            $educationType = $this->removeNonDigits($lineData['C']) ?? null;
+            $regimeType = $this->removeNonDigits($lineData['D']) ?? null;
+            $acronym = $this->removeNonDigits($lineData['E']) ?? null;
             $stages = $lineData['F'] ?? null;
             $timeRemaining = $lineData['G'] ?? null;
             $workload = $lineData['H'] ?? null;
-            $modality = $lineData['I'] ?? null;
+            $modality = $this->removeNonDigits($lineData['I']) ?? null;
 
             $boundRegime = \App\Models\LegacyRegimeType::where('nm_tipo', 'like', '%'.strtoupper($regimeType).'%')->first(['cod_tipo_regime']);
             $boundEducationLevel = \App\Models\LegacyEducationLevel::where('nm_nivel', strtoupper($educationLevel))->first(['cod_nivel_ensino']);
@@ -138,8 +139,6 @@ class ImportIgarassuDataFromXlsCommand extends Command
                 'padrao_ano_escolar' => 1,
                 'multi_seriado' => $boundRegime->tipo_regime == "SERIADO" ? 1 : 0,
             ];
-
-            // dd($regimeType, $courseData);
 
             if (\App\Models\LegacyCourse::where('nm_curso', $courseData['nm_curso'])->exists()) {
                 $skippedCount++;
@@ -188,7 +187,7 @@ class ImportIgarassuDataFromXlsCommand extends Command
                 continue;
             }
 
-            $name = $lineData['A'] ?? null;
+            $name = $this->removeNonDigits($lineData['A']) ?? null;
             $stagesNumber = $lineData['B'] ?? null;
 
             $stageData = [
@@ -247,7 +246,7 @@ class ImportIgarassuDataFromXlsCommand extends Command
                 continue;
             }
 
-            $name = $lineData['A'] ?? null;
+            $name = $this->removeNonDigits($lineData['A']) ?? null;
 
             $classTypeData = [
                 'ref_usuario_exc' => 1,
@@ -305,7 +304,7 @@ class ImportIgarassuDataFromXlsCommand extends Command
                 continue;
             }
 
-            $name = $lineData['A'] ?? null;
+            $name = $this->removeNonDigits($lineData['A']) ?? null;
 
             $regimeTypeData = [
                 'ref_usuario_exc' => 1,
@@ -361,7 +360,7 @@ class ImportIgarassuDataFromXlsCommand extends Command
                 continue;
             }
 
-            $name = $lineData['A'] ?? null;
+            $name = $this->removeNonDigits($lineData['A']) ?? null;
 
             $educationTypeData = [
                 'ref_usuario_exc' => 1,
@@ -418,7 +417,7 @@ class ImportIgarassuDataFromXlsCommand extends Command
                 continue;
             }
 
-            $name = $lineData['A'] ?? null;
+            $name = $this->removeNonDigits($lineData['A']) ?? null;
 
             $educationLevelData = [
                 'ref_usuario_exc' => 1,
@@ -446,5 +445,10 @@ class ImportIgarassuDataFromXlsCommand extends Command
             'skipped' => $skippedCount,
             'error' => $errorCount,
         ];
+    }
+
+    private function removeNonDigits(string $text = '')
+    {
+        return preg_replace('/[\d_\t\r\n]+/u', '', $text);
     }
 }
