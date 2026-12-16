@@ -76,10 +76,143 @@ class ImportIgarassuDataFromXlsCommand extends Command
             $skippedCount += $coursesCreation['skipped'];
             $errorCount += $coursesCreation['error'];
 
+            $rolesCreation = $this->importRoles($spreadsheet);
+            $successCount += $rolesCreation['success'];
+            $skippedCount += $rolesCreation['skipped'];
+            $errorCount += $rolesCreation['error'];
+
             $this->info("Records created succesfully: {$successCount} | Skipped records: {$skippedCount} | Error records: {$errorCount}");
         } catch (\Exception $e) {
             $this->error($e->getMessage());
         }
+    }
+
+    // Importando etapas.
+    private function importPhisicalPeople(Spreadsheet $spreadsheet)
+    {
+        $spreadsheet->setActiveSheetIndexByName('PessoasFisicas');
+        $activeSheet = $spreadsheet->getActiveSheet();
+        $successCount = 0;
+        $skippedCount = 0;
+        $errorCount = 0;
+
+        foreach ($activeSheet->getRowIterator(2) as $row) {
+            $cellIteratopr = $row->getCellIterator();
+            $cellIteratopr->setIterateOnlyExistingCells(true);
+
+            $lineData = [];
+            foreach ($cellIteratopr as $cell) {
+                $value = $cell->getValue();
+                if ($value !== null && trim((string) $value) !== '') {
+                    $lineData[$cell->getColumn()] = $value;
+                }
+            }
+
+            if (empty($lineData)) {
+                $skippedCount++;
+                continue;
+            }
+
+            $name = $this->removeNonDigits($lineData['A']) ?? null;
+            $cpf = $lineData['B'] ?? null;
+            $birthDate = $lineData['C'] ?? null;
+            $role = $lineData['D'] ?? null;
+
+            $personData = [
+                'nome' => strtoupper($name),
+                'tipo' => 'F',
+                'situacao' => 'A',
+                'origem_gravacao' => 'M',
+                'operacao' => 'I',
+            ];
+
+            if (\App\Models\LegacyRole::where('nm_funcao', $personData['nm_funcao'])->exists()) {
+                $skippedCount++;
+                continue;
+            }
+
+            $person = DB::table('pmieducar.pessoa')->insertGetId([
+                ...$personData,
+                'data_cad' => now(),
+            ]);
+
+            $phisicalData = [
+                'data_nasc' => $birthDate,
+                'sexo' => 'M',
+                'idpes' => $person,
+                'pais_residencia' => 76,
+                'localizacao_diferenciada' => 0,
+                'ativo' => 1,
+                'ref_usuario_exc' => 1,
+                'zona_de_localizacao_censo' => 1
+            ];
+
+            $successCount++;
+        }
+
+        return [
+            'success' => $successCount,
+            'skipped' => $skippedCount,
+            'error' => $errorCount,
+        ];
+    }
+
+    // Importando etapas.
+    private function importRoles(Spreadsheet $spreadsheet)
+    {
+        $spreadsheet->setActiveSheetIndexByName('Funcoes');
+        $activeSheet = $spreadsheet->getActiveSheet();
+        $successCount = 0;
+        $skippedCount = 0;
+        $errorCount = 0;
+
+        foreach ($activeSheet->getRowIterator(2) as $row) {
+            $cellIteratopr = $row->getCellIterator();
+            $cellIteratopr->setIterateOnlyExistingCells(true);
+
+            $lineData = [];
+            foreach ($cellIteratopr as $cell) {
+                $value = $cell->getValue();
+                if ($value !== null && trim((string) $value) !== '') {
+                    $lineData[$cell->getColumn()] = $value;
+                }
+            }
+
+            if (empty($lineData)) {
+                $skippedCount++;
+                continue;
+            }
+
+            $name = $this->removeNonDigits($lineData['A']) ?? null;
+            $isProfessor = $lineData['B'] ?? null;
+
+            $roleData = [
+                'ref_usuario_cad' => 1,
+                'nm_funcao' => strtoupper($name),
+                'abreviatura' => substr(strtoupper($name), 0, 3),
+                'professor' => (int) $isProfessor,
+                'ref_cod_instituicao' => LegacyInstitution::first(['cod_instituicao'])->cod_instituicao,
+                'ativo' => 1,
+            ];
+
+            if (\App\Models\LegacyRole::where('nm_funcao', $roleData['nm_funcao'])->exists()) {
+                $skippedCount++;
+                continue;
+            }
+
+            DB::table('pmieducar.funcao')->insert([
+                ...$roleData,
+                'data_cadastro' => now(),
+            ]);
+
+            $successCount++;
+        }
+
+        return [
+            'success' => $successCount,
+            'skipped' => $skippedCount,
+            'error' => $errorCount,
+        ];
     }
 
     // Importando etapas.
@@ -90,7 +223,6 @@ class ImportIgarassuDataFromXlsCommand extends Command
         $successCount = 0;
         $skippedCount = 0;
         $errorCount = 0;
-        $testeData = [];
 
         foreach ($activeSheet->getRowIterator(2) as $row) {
             $cellIteratopr = $row->getCellIterator();
@@ -159,7 +291,6 @@ class ImportIgarassuDataFromXlsCommand extends Command
             'error' => $errorCount,
         ];
     }
-
 
     // Importando etapas.
     private function importStages(Spreadsheet $spreadsheet)
