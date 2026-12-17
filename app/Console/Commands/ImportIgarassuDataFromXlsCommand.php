@@ -93,6 +93,80 @@ class ImportIgarassuDataFromXlsCommand extends Command
         }
     }
 
+    // Importando funções e servidores.
+    private function importEmployeeBinds(Spreadsheet $spreadsheet)
+    {
+        $spreadsheet->setActiveSheetIndexByName('PessoasFisicas');
+        $activeSheet = $spreadsheet->getActiveSheet();
+        $successCount = 0;
+        $skippedCount = 0;
+        $errorCount = 0;
+
+        foreach ($activeSheet->getRowIterator(2) as $row) {
+            $cellIteratopr = $row->getCellIterator();
+            $cellIteratopr->setIterateOnlyExistingCells(true);
+
+            $lineData = [];
+            foreach ($cellIteratopr as $cell) {
+                $value = $cell->getValue();
+                if ($value !== null && trim((string) $value) !== '') {
+                    $lineData[$cell->getColumn()] = $value;
+                }
+            }
+
+            if (empty($lineData)) {
+                $skippedCount++;
+                continue;
+            }
+
+            $name = $this->removeNonDigits($lineData['A']) ?? null;
+            $role = $this->removeNonDigits($lineData['B']) ?? null;
+
+            $person = \App\Models\LegacyPerson::where('nome', strtoupper($name))->first(['idpes']);
+            $role = \App\Models\LegacyRole::where('nm_funcao', strtoupper($name))->first(['cod_funcao']);
+
+            if (!$person || !$role) {
+                $skippedCount++;
+                continue;
+            }
+
+            $employeeData = [
+                'cod_servidor' => $person->idpes,
+                'ref_cod_instituicao' => LegacyInstitution::first()->cod_instituicao,
+                'carga_horaria' => 42,
+                'data_cadastro' => now(),
+                'ativo' => 1,
+            ];
+
+            if (\App\Models\Employee::where('cod_servidor', $employeeData['cod_servidor'])->exists()) {
+                $skippedCount++;
+                continue;
+            }
+
+            $employee = DB::table('pmieducar.servidor')->insertGetId($employeeData, 'cod_servidor');
+
+            $employeeRoleData = [
+                'ref_ref_cod_instituicao' => LegacyInstitution::first()->cod_instituicao,
+                'ref_cod_servidor' => $employee,
+                'ref_cod_funcao' => $role->cod_funcao,
+            ];
+
+            // if (\App\Models\) {
+
+            // }
+
+            // $employeeRole = 
+
+            $successCount++;
+        }
+
+        return [
+            'success' => $successCount,
+            'skipped' => $skippedCount,
+            'error' => $errorCount,
+        ];
+    }
+
     // Importando pessoas físicas.
     private function importPhisicalPeople(Spreadsheet $spreadsheet)
     {
