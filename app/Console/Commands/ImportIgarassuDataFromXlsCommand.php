@@ -121,10 +121,10 @@ class ImportIgarassuDataFromXlsCommand extends Command
 
             $name = $this->removeNonDigits($lineData['A']) ?? null;
             $birthDate = $lineData['C'] ?? null;
-            $role = $lineData['D'] ?? null;
 
             $personData = [
                 'nome' => strtoupper($name),
+                'slug' => strtoupper($name),
                 'tipo' => 'F',
                 'situacao' => 'A',
                 'origem_gravacao' => 'M',
@@ -159,39 +159,10 @@ class ImportIgarassuDataFromXlsCommand extends Command
                 continue;
             }
 
-            $phisic = DB::table('cadastro.fisica')->insertGetId([
+            DB::table('cadastro.fisica')->insertGetId([
                 ...$phisicalData,
                 'data_cad' => now(),
             ], 'idpes');
-
-            $boundRole = \App\Models\LegacyRole::where('nm_funcao', strtoupper($role))->first();
-
-            $employeeData = [
-                'ref_cod_instituicao' => LegacyInstitution::first(['cod_instituicao'])->cod_instituicao,
-                'carga_horaria' => 42,
-                'ativo' => 1,
-                'cod_servidor' => $phisic,
-                'data_cadastro' => now()
-            ];
-
-            $employee = DB::table('pmieducar.servidor')->insertGetId([
-                ...$employeeData,
-            ], 'cod_servidor');
-
-            $employeeRoleData = [
-                'ref_cod_servidor' => $employee,
-                'ref_cod_funcao' => $boundRole->cod_funcao,
-                'ref_ref_cod_instituicao' => LegacyInstitution::first(['cod_instituicao'])->cod_instituicao,
-            ];
-
-            if(\App\Models\LegacyEmployeeRole::where('ref_cod_funcao', $employeeRoleData['ref_cod_funcao'])->exists()) {
-                $skippedCount++;
-                continue;
-            }
-
-            DB::table('pmieducar.servidor_funcao')->insert([
-                ...$employeeRoleData,
-            ]);
 
             $successCount++;
         }
