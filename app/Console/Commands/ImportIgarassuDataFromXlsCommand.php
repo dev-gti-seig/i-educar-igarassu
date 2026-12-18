@@ -87,6 +87,11 @@ class ImportIgarassuDataFromXlsCommand extends Command
             $skippedCount += $phisicalPeopleCreation['skipped'];
             $errorCount += $phisicalPeopleCreation['error'];
 
+            $employeeRoleCreation = $this->importEmployeeBinds($spreadsheet);
+            $successCount += $employeeRoleCreation['success'];
+            $skippedCount += $employeeRoleCreation['skipped'];
+            $errorCount += $employeeRoleCreation['error'];
+
             $this->info("Records created succesfully: {$successCount} | Skipped records: {$skippedCount} | Error records: {$errorCount}");
         } catch (\Exception $e) {
             $this->error($e->getMessage());
@@ -120,18 +125,18 @@ class ImportIgarassuDataFromXlsCommand extends Command
             }
 
             $name = $this->removeNonDigits($lineData['A']) ?? null;
-            $role = $this->removeNonDigits($lineData['B']) ?? null;
+            $role = $this->removeNonDigits($lineData['D']) ?? null;
 
-            $person = \App\Models\LegacyPerson::where('nome', strtoupper($name))->first(['idpes']);
-            $role = \App\Models\LegacyRole::where('nm_funcao', strtoupper($name))->first(['cod_funcao']);
+            $personObj = \App\Models\LegacyPerson::where('nome', strtoupper($name))->first(['idpes']);
+            $roleObj = \App\Models\LegacyRole::where('nm_funcao', strtoupper($role))->first(['cod_funcao']);
 
-            if (!$person || !$role) {
+            if (!$personObj || !$roleObj) {
                 $skippedCount++;
                 continue;
             }
 
             $employeeData = [
-                'cod_servidor' => $person->idpes,
+                'cod_servidor' => $personObj->idpes,
                 'ref_cod_instituicao' => LegacyInstitution::first()->cod_instituicao,
                 'carga_horaria' => 42,
                 'data_cadastro' => now(),
@@ -148,14 +153,10 @@ class ImportIgarassuDataFromXlsCommand extends Command
             $employeeRoleData = [
                 'ref_ref_cod_instituicao' => LegacyInstitution::first()->cod_instituicao,
                 'ref_cod_servidor' => $employee,
-                'ref_cod_funcao' => $role->cod_funcao,
+                'ref_cod_funcao' => $roleObj->cod_funcao,
             ];
 
-            // if (\App\Models\) {
-
-            // }
-
-            // $employeeRole = 
+            DB::table('pmieducar.servidor_funcao')->insert($employeeRoleData);
 
             $successCount++;
         }
