@@ -99,6 +99,81 @@ class ImportIgarassuDataFromXlsCommand extends Command
     }
 
     // Importando funções e servidores.
+    private function importLegalEntities(Spreadsheet $spreadsheet)
+    {
+        $spreadsheet->setActiveSheetIndexByName('PessoasJuridicas');
+        $activeSheet = $spreadsheet->getActiveSheet();
+        $successCount = 0;
+        $skippedCount = 0;
+        $errorCount = 0;
+
+        foreach ($activeSheet->getRowIterator(2) as $row) {
+            $cellIteratopr = $row->getCellIterator();
+            $cellIteratopr->setIterateOnlyExistingCells(true);
+
+            $lineData = [];
+            foreach ($cellIteratopr as $cell) {
+                $value = $cell->getValue();
+                if ($value !== null && trim((string) $value) !== '' && $value !== 'NULL') {
+                    $lineData[$cell->getColumn()] = $value;
+                }
+            }
+
+            if (empty($lineData)) {
+                $skippedCount++;
+                continue;
+            }
+
+            $fantasyName = $this->removeNonDigits($lineData['A']) ?? null;
+            $socialReason = $this->removeNonDigits($lineData['B']) ?? null;
+            $cnpj = $lineData['C'] ?? null;
+            $cep = $this->removeNonDigits($lineData['D']) ?? null;
+            $address = $this->removeNonDigits($lineData['E']) ?? null;
+            $neighbourhood = $this->removeNonDigits($lineData['F']) ?? null;
+            $number = $this->removeNonDigits($lineData['G']) ?? null;
+            $city = $this->removeNonDigits($lineData['H']) ?? null;
+
+            $personData = [
+                'nome' => strtoupper($socialReason),
+                'slug' => strtoupper($socialReason),
+                'tipo' => 'J',
+                'situacao' => 'A',
+                'origem_gravacao' => 'M',
+                'operacao' => 'I',
+            ];
+
+            if (\App\Models\LegacyPerson::where('nome', $personData['nome'])->exists()) {
+                $skippedCount++;
+                continue;
+            }
+
+            $person = DB::table('cadastro.pessoa')->insertGetId([
+                ...$personData,
+                'data_cad' => now(),
+            ], 'idpes');
+
+            $legalData = [
+                'idpes' => $person,
+                'cnpj' => $cnpj,
+                'origem_gravacao' => 'M',
+                'idpes_cad' => 1,
+                'operacao' => 'I',
+                'fantasia' => $fantasyName,
+            ];
+
+            $legal = DB::table('cadastro.juridica')->insertGetId($legalData);
+
+            $successCount++;
+        }
+
+        return [
+            'success' => $successCount,
+            'skipped' => $skippedCount,
+            'error' => $errorCount,
+        ];
+    }
+
+    // Importando funções e servidores.
     private function importEmployeeBinds(Spreadsheet $spreadsheet)
     {
         $spreadsheet->setActiveSheetIndexByName('PessoasFisicas');
