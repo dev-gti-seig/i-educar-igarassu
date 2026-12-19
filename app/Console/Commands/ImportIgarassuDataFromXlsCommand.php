@@ -5,7 +5,6 @@ namespace App\Console\Commands;
 use App\Models\LegacyInstitution;
 use DateTime;
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
@@ -108,6 +107,87 @@ class ImportIgarassuDataFromXlsCommand extends Command
         }
     }
 
+    private function importSchools(Spreadsheet $spreadsheet)
+    {
+        $spreadsheet->setActiveSheetIndexByName('Escolas');
+        $activeSheet = $spreadsheet->getActiveSheet();
+        $successCount = 0;
+        $skippedCount = 0;
+        $errorCount = 0;
+
+        foreach ($activeSheet->getRowIterator(2) as $row) {
+            $cellIteratopr = $row->getCellIterator();
+            $cellIteratopr->setIterateOnlyExistingCells(true);
+
+            $lineData = [];
+            foreach ($cellIteratopr as $cell) {
+                $value = $cell->getValue();
+                if ($value !== null && trim((string) $value) !== '' && $value !== 'NULL') {
+                    $lineData[$cell->getColumn()] = $value;
+                }
+            }
+
+            if (empty($lineData)) {
+                $skippedCount++;
+                continue;
+            }
+           
+            $name = $this->removeNonDigits($lineData['A']) ?? null;
+            $legalEntityName = $this->removeNonDigits($lineData['B']) ?? null;
+            $inepCode = $lineData['C'] ?? null;
+            $acronym = $this->removeNonDigits($lineData['D']) ?? null;
+            $courses = $lineData['E'] ?? null;
+            $locationZone = $this->removeNonDigits($lineData['F']) ?? null;
+            $workingSituation = $this->removeNonDigits($lineData['G']) ?? null;
+            $dependence = $this->removeNonDigits($lineData['I']) ?? null;
+            $managersString = $lineData['F'] ?? null;
+
+            $legalEntity = \App\Models\LegacyOrganization::where('fantasia', strtoupper($name))->first(['idpes']);
+
+            if (!$legalEntity) {
+                $skippedCount++;
+                continue;
+            }
+
+            $legalEntityAddress = DB::table('public.person_has_place')
+            ->where('person_id', $legalEntity->idpes)->value('place_id');
+
+            if (!$legalEntityAddress) {
+                $skippedCount++;
+                continue;
+            }
+
+            $placeAddress = DB::table('public.places')
+            ->where('id', $legalEntityAddress)
+            ->first();
+
+            $mainManagerName = $managersString ? explode('|', $managersString)[0] : [];
+            $manager = DB::table('cadastro.pessoa')->where('nome', strtoupper($mainManagerName))->value('idpes');
+
+            $schoolDataPartA = [
+                'ref_usuario_cad' => 1,
+                'ref_usuario_exc' => 1,
+                'ref_cod_instituicao'=> LegacyInstitution::first()->cod_instituicao,
+                'sigla' => $acronym,
+                'data_cadastro' => now(),
+                'ativo' => 1,
+                'latitude' => $placeAddress->latitude,
+                'longitude'=> $placeAddress->longitude,
+                'ref_idpes_gestor' => $manager,
+                'zona_localizacao' => 1,
+                'regulamentacao' => 1,
+            ];
+
+            $successCount++;
+        }
+
+        return [
+            'success' => $successCount,
+            'skipped' => $skippedCount,
+            'error' => $errorCount,
+        ];
+    }
+
     private function importLegalEntities(Spreadsheet $spreadsheet)
     {
         $spreadsheet->setActiveSheetIndexByName('PessoasJuridicas');
@@ -134,6 +214,7 @@ class ImportIgarassuDataFromXlsCommand extends Command
                 $skippedCount++;
                 continue;
             }
+
             $fantasyName = $this->removeNonDigits($lineData['A']) ?? null;
             $socialReason = $this->removeNonDigits($lineData['B']) ?? null;
             $cnpj = (int) preg_replace('/\D/', '', $lineData['C']) ?? null;
@@ -317,7 +398,7 @@ class ImportIgarassuDataFromXlsCommand extends Command
 
             $personData = [
                 'nome' => strtoupper($name),
-                'slug' => strtoupper($name),
+                'slug' => strtolower($name),
                 'tipo' => 'F',
                 'situacao' => 'A',
                 'origem_gravacao' => 'M',
