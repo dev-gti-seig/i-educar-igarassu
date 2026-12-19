@@ -47,6 +47,8 @@ class ImportIgarassuDataFromXlsCommand extends Command
             $errorCount = 0;
             $spreadsheet = IOFactory::load($filename);
 
+            DB::beginTransaction();
+
             $educationLevelsCreation = $this->importEducationLevels($spreadsheet);
             $successCount += $educationLevelsCreation['success'];
             $skippedCount += $educationLevelsCreation['skipped'];
@@ -92,13 +94,20 @@ class ImportIgarassuDataFromXlsCommand extends Command
             $skippedCount += $employeeRoleCreation['skipped'];
             $errorCount += $employeeRoleCreation['error'];
 
+            $legalEntityCreation = $this->importLegalEntities($spreadsheet);
+            $successCount += $legalEntityCreation['success'];
+            $skippedCount += $legalEntityCreation['skipped'];
+            $errorCount += $legalEntityCreation['error'];
+
+            DB::commit();
+
             $this->info("Records created succesfully: {$successCount} | Skipped records: {$skippedCount} | Error records: {$errorCount}");
         } catch (\Exception $e) {
             $this->error($e->getMessage());
+            DB::rollBack();
         }
     }
 
-    // Importando funções e servidores.
     private function importLegalEntities(Spreadsheet $spreadsheet)
     {
         $spreadsheet->setActiveSheetIndexByName('PessoasJuridicas');
@@ -106,6 +115,8 @@ class ImportIgarassuDataFromXlsCommand extends Command
         $successCount = 0;
         $skippedCount = 0;
         $errorCount = 0;
+
+        $citiesCache = [];
 
         foreach ($activeSheet->getRowIterator(2) as $row) {
             $cellIteratopr = $row->getCellIterator();
@@ -123,15 +134,16 @@ class ImportIgarassuDataFromXlsCommand extends Command
                 $skippedCount++;
                 continue;
             }
-
             $fantasyName = $this->removeNonDigits($lineData['A']) ?? null;
             $socialReason = $this->removeNonDigits($lineData['B']) ?? null;
-            $cnpj = $lineData['C'] ?? null;
-            $cep = $this->removeNonDigits($lineData['D']) ?? null;
+            $cnpj = (int) preg_replace('/\D/', '', $lineData['C']) ?? null;
+            $cep = preg_replace('/\D/', '', $lineData['D']) ?? null;
             $address = $this->removeNonDigits($lineData['E']) ?? null;
             $neighbourhood = $this->removeNonDigits($lineData['F']) ?? null;
-            $number = $this->removeNonDigits($lineData['G']) ?? null;
+            $number = (string) $lineData['G'] ?? null;
             $city = $this->removeNonDigits($lineData['H']) ?? null;
+            $latitude = $lineData['I'] ?? null;
+            $longitude = $lineData['J'] ?? null;
 
             $personData = [
                 'nome' => strtoupper($socialReason),
@@ -141,11 +153,6 @@ class ImportIgarassuDataFromXlsCommand extends Command
                 'origem_gravacao' => 'M',
                 'operacao' => 'I',
             ];
-
-            if (\App\Models\LegacyPerson::where('nome', $personData['nome'])->exists()) {
-                $skippedCount++;
-                continue;
-            }
 
             $person = DB::table('cadastro.pessoa')->insertGetId([
                 ...$personData,
@@ -159,9 +166,47 @@ class ImportIgarassuDataFromXlsCommand extends Command
                 'idpes_cad' => 1,
                 'operacao' => 'I',
                 'fantasia' => $fantasyName,
+                'data_cad' => now(),
+            ];
+            
+            DB::table('cadastro.juridica')->insert($legalData);
+            
+            if (!$address || !$cep) {
+                continue;
+            }
+
+            $cityId = null;
+            if ($city) {
+                if(!array_key_exists($city, $citiesCache)) {
+                    $citiesCache[$city] = DB::table('public.cities')
+                    ->whereRaw('UPPER(name) = ?', [$city])
+                    ->value('id');
+                }
+                $cityId = $citiesCache[$city];
+            }
+            $legalEntityAddressData = [
+                'city_id' => $cityId,
+                'address' => $address,
+                'number' => $number,
+                'neighborhood' => $neighbourhood,
+                'postal_code' => $cep,
+                'latitude' => $latitude,
+                'longitude' => $longitude,
+                'created_at' => now(),
+                'updated_at' => now(),
             ];
 
-            $legal = DB::table('cadastro.juridica')->insertGetId($legalData);
+            $place = DB::table('public.places')->insertGetId(
+                $legalEntityAddressData
+            );
+
+            DB::table('public.person_has_place')->insert([
+                'person_id' => $person,
+                'place_id' => $place,
+                'type' => 1,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
 
             $successCount++;
         }
@@ -173,7 +218,6 @@ class ImportIgarassuDataFromXlsCommand extends Command
         ];
     }
 
-    // Importando funções e servidores.
     private function importEmployeeBinds(Spreadsheet $spreadsheet)
     {
         $spreadsheet->setActiveSheetIndexByName('PessoasFisicas');
@@ -243,7 +287,6 @@ class ImportIgarassuDataFromXlsCommand extends Command
         ];
     }
 
-    // Importando pessoas físicas.
     private function importPhisicalPeople(Spreadsheet $spreadsheet)
     {
         $spreadsheet->setActiveSheetIndexByName('PessoasFisicas');
@@ -324,7 +367,6 @@ class ImportIgarassuDataFromXlsCommand extends Command
         ];
     }
 
-    // Importando funções.
     private function importRoles(Spreadsheet $spreadsheet)
     {
         $spreadsheet->setActiveSheetIndexByName('Funcoes');
@@ -382,7 +424,6 @@ class ImportIgarassuDataFromXlsCommand extends Command
         ];
     }
 
-    // Importando cursos.
     private function importCourses(Spreadsheet $spreadsheet)
     {
         $spreadsheet->setActiveSheetIndexByName('Cursos');
@@ -459,7 +500,6 @@ class ImportIgarassuDataFromXlsCommand extends Command
         ];
     }
 
-    // Importando etapas.
     private function importStages(Spreadsheet $spreadsheet)
     {
         $spreadsheet->setActiveSheetIndexByName('Etapas');
@@ -518,7 +558,6 @@ class ImportIgarassuDataFromXlsCommand extends Command
     }
 
 
-    // Importando tipos de turma.
     private function importClassTypes(Spreadsheet $spreadsheet)
     {
         $spreadsheet->setActiveSheetIndexByName('TiposDeTurma');
@@ -576,7 +615,6 @@ class ImportIgarassuDataFromXlsCommand extends Command
     }
 
 
-    // Importando tipos de regimes.
     private function importRegimeTypes(Spreadsheet $spreadsheet)
     {
         $spreadsheet->setActiveSheetIndexByName('TiposDeRegime');
@@ -632,7 +670,6 @@ class ImportIgarassuDataFromXlsCommand extends Command
         ];
     }
 
-    // Importando tipos de ensino.
     private function importEducationTypes(Spreadsheet $spreadsheet)
     {
         $spreadsheet->setActiveSheetIndexByName('TiposDeEnsino');
@@ -689,7 +726,6 @@ class ImportIgarassuDataFromXlsCommand extends Command
         ];
     }
 
-    // Importando níveis de ensino.
     private function importEducationLevels(Spreadsheet $spreadsheet)
     {
         $spreadsheet->setActiveSheetIndexByName('NiveisDeEnsino');
@@ -745,8 +781,8 @@ class ImportIgarassuDataFromXlsCommand extends Command
         ];
     }
 
-    private function removeNonDigits(string $text = '')
+    private function removeNonDigits(?string $text = null)
     {
-        return preg_replace('/[\d_\t\r\n]+/u', '', $text);
+        return preg_replace('/[\d_\t\r\n]+/u', '', $text ?? '');
     }
 }
