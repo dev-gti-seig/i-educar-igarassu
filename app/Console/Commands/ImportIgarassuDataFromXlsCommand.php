@@ -98,6 +98,11 @@ class ImportIgarassuDataFromXlsCommand extends Command
             $skippedCount += $legalEntityCreation['skipped'];
             $errorCount += $legalEntityCreation['error'];
 
+            $schoolCreation = $this->importSchools($spreadsheet);
+            $successCount += $schoolCreation['success'];
+            $skippedCount += $schoolCreation['skipped'];
+            $errorCount += $schoolCreation['error'];
+
             DB::commit();
 
             $this->info("Records created succesfully: {$successCount} | Skipped records: {$skippedCount} | Error records: {$errorCount}");
@@ -131,15 +136,15 @@ class ImportIgarassuDataFromXlsCommand extends Command
                 $skippedCount++;
                 continue;
             }
-           
+
+            // dd($lineData);
+
             $name = $this->removeNonDigits($lineData['A']) ?? null;
-            $legalEntityName = $this->removeNonDigits($lineData['B']) ?? null;
             $inepCode = $lineData['C'] ?? null;
             $acronym = $this->removeNonDigits($lineData['D']) ?? null;
             $courses = $lineData['E'] ?? null;
             $locationZone = $this->removeNonDigits($lineData['F']) ?? null;
             $workingSituation = $this->removeNonDigits($lineData['G']) ?? null;
-            $dependence = $this->removeNonDigits($lineData['I']) ?? null;
             $managersString = $lineData['F'] ?? null;
 
             $legalEntity = \App\Models\LegacyOrganization::where('fantasia', strtoupper($name))->first(['idpes']);
@@ -164,19 +169,52 @@ class ImportIgarassuDataFromXlsCommand extends Command
             $mainManagerName = $managersString ? explode('|', $managersString)[0] : [];
             $manager = DB::table('cadastro.pessoa')->where('nome', strtoupper($mainManagerName))->value('idpes');
 
-            $schoolDataPartA = [
+            $schoolData = [
                 'ref_usuario_cad' => 1,
                 'ref_usuario_exc' => 1,
+                'ref_idpes' => $legalEntity->idpes,
                 'ref_cod_instituicao'=> LegacyInstitution::first()->cod_instituicao,
                 'sigla' => $acronym,
                 'data_cadastro' => now(),
                 'ativo' => 1,
-                'latitude' => $placeAddress->latitude,
-                'longitude'=> $placeAddress->longitude,
+                'latitude' => (string) $placeAddress->latitude,
+                'longitude'=> (string) $placeAddress->longitude,
                 'ref_idpes_gestor' => $manager,
                 'zona_localizacao' => 1,
                 'regulamentacao' => 1,
+                'inep_escola_sede' => $inepCode,
+                'zona_localizacao' => $locationZone === "URBANA" ? 1 : 2,
+                'situacao_funcionamento' => $workingSituation === 'EM FUNCIONAMENTO' ? 1 : 2,
+                'dependencia_administrativa' => 3,
             ];
+
+            $school = DB::table('pmieducar.escola')->insertGetId($schoolData, 'cod_escola');
+
+            // $explodedCoursesNames = explode('|', $courses);
+
+            // foreach ($explodedCoursesNames as $courseName) {
+            //     $course = \App\Models\LegacyCourse::where('nm_curso', 'like', '%' . strtoupper($courseName) . '%')->first(['cod_curso']);
+            //     $schoolCourseData = [
+            //         'ref_cod_escola' => $school,
+            //         'ref_cod_curso' => $course->cod_curso,
+            //         'ref_usuario_cad' => 1,
+            //         'data_cadastro' => now(),
+            //         'ativo' => 1,
+            //         'anos_letivos' => '{2027}',
+            //     ];
+            //     DB::table('pmieducar.escola_curso')->insert($schoolCourseData);
+            // }
+
+            // TODO: Obter turmas vinculadas para adicionar.
+            // $schoolAcademicYearData = [
+            //     'ref_cod_escola' => $school,
+            //     'ano' => 2027,
+            //     'ref_usuario_cad' => 1,
+            //     'ref_usuario_exc' => 1,
+            //     'andamento' => 1,
+            //     'turmas_por_ano' => count($classes),
+            //     'copia_turmas' => 1,
+            // ];
 
             $successCount++;
         }
