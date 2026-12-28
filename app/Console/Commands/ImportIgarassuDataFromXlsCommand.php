@@ -207,7 +207,6 @@ class ImportIgarassuDataFromXlsCommand extends Command
                 DB::table('pmieducar.escola_curso')->insert($schoolCourseData);
             }
 
-            // TODO: Obter turmas vinculadas para adicionar.
             $schoolAcademicYearData = [
                 'ref_cod_escola' => $school,
                 'ano' => 2027,
