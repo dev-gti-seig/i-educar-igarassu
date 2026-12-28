@@ -208,15 +208,18 @@ class ImportIgarassuDataFromXlsCommand extends Command
             }
 
             // TODO: Obter turmas vinculadas para adicionar.
-            // $schoolAcademicYearData = [
-            //     'ref_cod_escola' => $school,
-            //     'ano' => 2027,
-            //     'ref_usuario_cad' => 1,
-            //     'ref_usuario_exc' => 1,
-            //     'andamento' => 1,
-            //     'turmas_por_ano' => count($classes),
-            //     'copia_turmas' => 1,
-            // ];
+            $schoolAcademicYearData = [
+                'ref_cod_escola' => $school,
+                'ano' => 2027,
+                'ref_usuario_cad' => 1,
+                'ref_usuario_exc' => 1,
+                'andamento' => 1,
+                'copia_turmas' => 1,
+                'copia_dados_professor' => 1,
+                'created_at' => now()
+            ];
+
+            DB::table('pmieducar.escola_ano_letivo')->insert($schoolAcademicYearData);
 
             $successCount++;
         }
