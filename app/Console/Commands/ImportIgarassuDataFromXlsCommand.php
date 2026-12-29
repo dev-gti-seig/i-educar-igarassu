@@ -102,6 +102,11 @@ class ImportIgarassuDataFromXlsCommand extends Command
             $skippedCount += $schoolCreation['skipped'];
             $errorCount += $schoolCreation['error'];
 
+            $seriesCreation = $this->importSeries($spreadsheet);
+            $successCount += $seriesCreation['success'];
+            $skippedCount += $seriesCreation['skipped'];
+            $errorCount += $seriesCreation['error'];
+
             DB::commit();
 
             $this->info("Records created succesfully: {$successCount} | Skipped records: {$skippedCount} | Error records: {$errorCount}");
@@ -111,7 +116,80 @@ class ImportIgarassuDataFromXlsCommand extends Command
         }
     }
 
+    private function importSeries(Spreadsheet $spreadsheet)
+    {
+        $spreadsheet->setActiveSheetIndexByName('Series');
+        $activeSheet = $spreadsheet->getActiveSheet();
+        $successCount = 0;
+        $skippedCount = 0;
+        $errorCount = 0;
 
+        foreach ($activeSheet->getRowIterator(2) as $row) {
+            $cellIteratopr = $row->getCellIterator();
+            $cellIteratopr->setIterateOnlyExistingCells(true);
+
+            $lineData = [];
+            foreach ($cellIteratopr as $cell) {
+                $value = $cell->getValue();
+                if ($value !== null && trim((string) $value) !== '' && $value !== 'NULL') {
+                    $lineData[$cell->getColumn()] = $value;
+                }
+            }
+
+            if (empty($lineData)) {
+                $skippedCount++;
+                continue;
+            }
+
+            $name = $lineData['A'];
+            $course = $lineData['B'];
+            $schoolDays = (int) $lineData['C'];
+            $workload = (int) $lineData['D'];
+            $courseStep = (int) $lineData['E'];
+            $completing = $lineData['F'] === 'TRUE' ? true : false;
+            $mainEvaluationRule = $lineData['G'];
+            $alternativeEvaluationRule = $lineData['H'];
+
+            $boundCourse = \App\Models\LegacyCourse::where('nm_curso', $course)
+            ->first(['cod_curso']);
+            $boundMainEvaluationRule = \App\Models\LegacyEvaluationRule::where('nome', 'like', '%' . $mainEvaluationRule . '%')
+            ->first();
+            $boundAlternativeEvaluationRule = \App\Models\LegacyEvaluationRule::where('nome', 'like', '%' . $alternativeEvaluationRule . '%')
+            ->first();
+
+            if (!$boundCourse || !$boundMainEvaluationRule || !$boundAlternativeEvaluationRule) {
+                $this->warn('One or more bound entities was not found.');
+                continue;
+            }
+
+            $serieData = [
+                'ref_usuario_exc' => 1,
+                'ref_usuario_cad' => 1,
+                'ref_cod_curso' => $boundCourse->cod_curso,
+                'nm_serie' => $name,
+                'etapa_curso' => $courseStep,
+                'concluinte' => $completing ? 1 : 0,
+                'carga_horaria' => $workload,
+                'data_cadastro' => now(),
+                'ativo' => 1,
+                'regra_avaliacao_id' => $boundMainEvaluationRule->getKey(),
+                'regra_avaliacao_diferenciada_id' => $boundAlternativeEvaluationRule->getKey(),
+                'dias_letivos' => $schoolDays,
+                'alerta_faixa_etaria' => 1,
+                'importar_serie_pre_matricula' => 1,
+            ];
+
+            DB::table('pmieducar.serie')->insert($serieData);
+
+            $successCount++;
+        }
+
+        return [
+            'success' => $successCount,
+            'skipped' => $skippedCount,
+            'error' => $errorCount,
+        ];
+    }
 
     private function importSchools(Spreadsheet $spreadsheet)
     {
@@ -138,12 +216,12 @@ class ImportIgarassuDataFromXlsCommand extends Command
                 continue;
             }
 
-            $name = $this->removeNonDigits($lineData['A']) ?? null;
+            $name = $this->removeDigits($lineData['A']) ?? null;
             $inepCode = $lineData['C'] ?? null;
-            $acronym = $this->removeNonDigits($lineData['D']) ?? null;
+            $acronym = $this->removeDigits($lineData['D']) ?? null;
             $courses = $lineData['E'] ?? null;
-            $locationZone = $this->removeNonDigits($lineData['F']) ?? null;
-            $workingSituation = $this->removeNonDigits($lineData['H']) ?? null;
+            $locationZone = $this->removeDigits($lineData['F']) ?? null;
+            $workingSituation = $this->removeDigits($lineData['H']) ?? null;
             $managersString = $lineData['J'] ?? null;
 
             $legalEntity = \App\Models\LegacyOrganization::where('fantasia', strtoupper($name))->first(['idpes']);
@@ -257,14 +335,14 @@ class ImportIgarassuDataFromXlsCommand extends Command
                 continue;
             }
 
-            $fantasyName = $this->removeNonDigits($lineData['A']) ?? null;
-            $socialReason = $this->removeNonDigits($lineData['B']) ?? null;
+            $fantasyName = $this->removeDigits($lineData['A']) ?? null;
+            $socialReason = $this->removeDigits($lineData['B']) ?? null;
             $cnpj = (int) preg_replace('/\D/', '', $lineData['C']) ?? null;
             $cep = preg_replace('/\D/', '', $lineData['D']) ?? null;
-            $address = $this->removeNonDigits($lineData['E']) ?? null;
-            $neighbourhood = $this->removeNonDigits($lineData['F']) ?? null;
+            $address = $this->removeDigits($lineData['E']) ?? null;
+            $neighbourhood = $this->removeDigits($lineData['F']) ?? null;
             $number = (string) $lineData['G'] ?? null;
-            $city = $this->removeNonDigits($lineData['H']) ?? null;
+            $city = $this->removeDigits($lineData['H']) ?? null;
             $latitude = $lineData['I'] ?? null;
             $longitude = $lineData['J'] ?? null;
 
@@ -366,8 +444,8 @@ class ImportIgarassuDataFromXlsCommand extends Command
                 continue;
             }
 
-            $name = $this->removeNonDigits($lineData['A']) ?? null;
-            $role = $this->removeNonDigits($lineData['D']) ?? null;
+            $name = $this->removeDigits($lineData['A']) ?? null;
+            $role = $this->removeDigits($lineData['D']) ?? null;
 
             $personObj = \App\Models\LegacyPerson::where('nome', strtoupper($name))->first(['idpes']);
             $roleObj = \App\Models\LegacyRole::where('nm_funcao', strtoupper($role))->first(['cod_funcao']);
@@ -435,7 +513,7 @@ class ImportIgarassuDataFromXlsCommand extends Command
                 continue;
             }
 
-            $name = $this->removeNonDigits($lineData['A']) ?? null;
+            $name = $this->removeDigits($lineData['A']) ?? null;
             $birthDate = $lineData['C'] ?? null;
 
             $personData = [
@@ -515,7 +593,7 @@ class ImportIgarassuDataFromXlsCommand extends Command
                 continue;
             }
 
-            $name = $this->removeNonDigits($lineData['A']) ?? null;
+            $name = $this->removeDigits($lineData['A']) ?? null;
             $isProfessor = $lineData['B'] ?? null;
 
             $roleData = [
@@ -572,15 +650,15 @@ class ImportIgarassuDataFromXlsCommand extends Command
                 continue;
             }
 
-            $name = $this->removeNonDigits($lineData['A']) ?? null;
-            $educationLevel = $this->removeNonDigits($lineData['B']) ?? null;
-            $educationType = $this->removeNonDigits($lineData['C']) ?? null;
-            $regimeType = $this->removeNonDigits($lineData['D']) ?? null;
-            $acronym = $this->removeNonDigits($lineData['E']) ?? null;
+            $name = $this->removeDigits($lineData['A']) ?? null;
+            $educationLevel = $this->removeDigits($lineData['B']) ?? null;
+            $educationType = $this->removeDigits($lineData['C']) ?? null;
+            $regimeType = $this->removeDigits($lineData['D']) ?? null;
+            $acronym = $this->removeDigits($lineData['E']) ?? null;
             $stages = $lineData['F'] ?? null;
             $timeRemaining = $lineData['G'] ?? null;
             $workload = $lineData['H'] ?? null;
-            $modality = $this->removeNonDigits($lineData['I']) ?? null;
+            $modality = $this->removeDigits($lineData['I']) ?? null;
 
             $boundRegime = \App\Models\LegacyRegimeType::where('nm_tipo', 'like', '%'.strtoupper($regimeType).'%')->first(['cod_tipo_regime']);
             $boundEducationLevel = \App\Models\LegacyEducationLevel::where('nm_nivel', strtoupper($educationLevel))->first(['cod_nivel_ensino']);
@@ -648,7 +726,7 @@ class ImportIgarassuDataFromXlsCommand extends Command
                 continue;
             }
 
-            $name = $this->removeNonDigits($lineData['A']) ?? null;
+            $name = $this->removeDigits($lineData['A']) ?? null;
             $stagesNumber = $lineData['B'] ?? null;
 
             $stageData = [
@@ -706,7 +784,7 @@ class ImportIgarassuDataFromXlsCommand extends Command
                 continue;
             }
 
-            $name = $this->removeNonDigits($lineData['A']) ?? null;
+            $name = $this->removeDigits($lineData['A']) ?? null;
 
             $classTypeData = [
                 'ref_usuario_exc' => 1,
@@ -763,7 +841,7 @@ class ImportIgarassuDataFromXlsCommand extends Command
                 continue;
             }
 
-            $name = $this->removeNonDigits($lineData['A']) ?? null;
+            $name = $this->removeDigits($lineData['A']) ?? null;
 
             $regimeTypeData = [
                 'ref_usuario_exc' => 1,
@@ -818,7 +896,7 @@ class ImportIgarassuDataFromXlsCommand extends Command
                 continue;
             }
 
-            $name = $this->removeNonDigits($lineData['A']) ?? null;
+            $name = $this->removeDigits($lineData['A']) ?? null;
 
             $educationTypeData = [
                 'ref_usuario_exc' => 1,
@@ -874,7 +952,7 @@ class ImportIgarassuDataFromXlsCommand extends Command
                 continue;
             }
 
-            $name = $this->removeNonDigits($lineData['A']) ?? null;
+            $name = $this->removeDigits($lineData['A']) ?? null;
 
             $educationLevelData = [
                 'ref_usuario_exc' => 1,
@@ -904,7 +982,7 @@ class ImportIgarassuDataFromXlsCommand extends Command
         ];
     }
 
-    private function removeNonDigits(?string $text = null)
+    private function removeDigits(?string $text = null)
     {
         return preg_replace('/[\d_\t\r\n]+/u', '', $text ?? '');
     }
