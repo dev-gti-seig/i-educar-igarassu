@@ -1,5 +1,5 @@
 body {
-  background-color: white;
+  background-color: #26632f;
   font-family: "Open Sans", sans-serif;
   color: #646b71;
   font-size: 14px;
@@ -35,9 +35,9 @@ a {
 
 #login-form {
   width: 460px;
-  border-radius: 3px;
-  background-color: #ffffff;
-  border: solid 1px #dddddd;
+  border-radius: 10px;
+  box-shadow: 5px 5px 5px 3px rgba(0, 0, 0, 0.2);
+  background-color: #F0F0F0;
   margin: 0 auto;
   padding: 50px;
   box-sizing: border-box;
@@ -87,6 +87,7 @@ button.submit:disabled {
   margin-top: 10px;
   padding: 10px 0;
   text-align: center;
+  color: #FFF;
 }
 
 .footer-social {
