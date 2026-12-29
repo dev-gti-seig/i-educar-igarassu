@@ -33,11 +33,9 @@ class ImportIgarassuDataFromXlsCommand extends Command
         try {
             $filename = './database/xlsx/' . $this->argument('filename');
 
-            // TODO: Adicionar validação para a inexistência de arquivo.
-            if (file_exists($filename)) {
-                $this->info('File exists');
-            } else {
+            if (!file_exists($filename)) {
                 $this->error('File not exists');
+                return 1;
             }
 
             $successCount = 0;
@@ -52,64 +50,86 @@ class ImportIgarassuDataFromXlsCommand extends Command
             $skippedCount += $educationLevelsCreation['skipped'];
             $errorCount += $educationLevelsCreation['error'];
 
+            $this->info("Níveis de educação criados com sucesso: {$educationLevelsCreation['success']} | Níveis de educação ignorados: {$educationLevelsCreation['skipped']} | Níveis de educação com erro: {$educationLevelsCreation['error']}");
+
             $educationTypesCreation = $this->importEducationTypes($spreadsheet);
             $successCount += $educationTypesCreation['success'];
             $skippedCount += $educationTypesCreation['skipped'];
             $errorCount += $educationTypesCreation['error'];
+
+            $this->info("Tipos de educação criados com sucesso: {$educationTypesCreation['success']} | Tipos de educação ignorados: {$educationTypesCreation['skipped']} | Tipos de educação com erro: {$educationTypesCreation['error']}");
 
             $regimeTypesCreation = $this->importRegimeTypes($spreadsheet);
             $successCount += $regimeTypesCreation['success'];
             $skippedCount += $regimeTypesCreation['skipped'];
             $errorCount += $regimeTypesCreation['error'];
 
+            $this->info("Tipos de regime criados com sucesso: {$regimeTypesCreation['success']} | Tipos de regime ignorados: {$regimeTypesCreation['skipped']} | Tipos de regime com erro: {$regimeTypesCreation['error']}");
+
             $classTypesCreation = $this->importClassTypes($spreadsheet);
             $successCount += $classTypesCreation['success'];
             $skippedCount += $classTypesCreation['skipped'];
             $errorCount += $classTypesCreation['error'];
+
+            $this->info("Tipos de classe criados com sucesso: {$classTypesCreation['success']} | Tipos de classe ignorados: {$classTypesCreation['skipped']} | Tipos de classe com erro: {$classTypesCreation['error']}");
 
             $stageTypesCreation = $this->importStages($spreadsheet);
             $successCount += $stageTypesCreation['success'];
             $skippedCount += $stageTypesCreation['skipped'];
             $errorCount += $stageTypesCreation['error'];
 
+            $this->info("Tipos de etapa criados com sucesso: {$stageTypesCreation['success']} | Tipos de etapa ignorados: {$stageTypesCreation['skipped']} | Tipos de etapa com erro: {$stageTypesCreation['error']}");
+
             $coursesCreation = $this->importCourses($spreadsheet);
             $successCount += $coursesCreation['success'];
             $skippedCount += $coursesCreation['skipped'];
             $errorCount += $coursesCreation['error'];
+
+            $this->info("Cursos criados com sucesso: {$coursesCreation['success']} | Cursos ignorados: {$coursesCreation['skipped']} | Cursos com erro: {$coursesCreation['error']}");
 
             $rolesCreation = $this->importRoles($spreadsheet);
             $successCount += $rolesCreation['success'];
             $skippedCount += $rolesCreation['skipped'];
             $errorCount += $rolesCreation['error'];
 
+            $this->info("Funções criadas com sucesso: {$rolesCreation['success']} | Funções ignoradas: {$rolesCreation['skipped']} | Funções com erro: {$rolesCreation['error']}");
+
             $phisicalPeopleCreation = $this->importPhisicalPeople($spreadsheet);
             $successCount += $phisicalPeopleCreation['success'];
             $skippedCount += $phisicalPeopleCreation['skipped'];
             $errorCount += $phisicalPeopleCreation['error'];
+
+            $this->info("Pessoas físicas criadas com sucesso: {$phisicalPeopleCreation['success']} | Pessoas físicas ignoradas: {$phisicalPeopleCreation['skipped']} | Pessoas físicas com erro: {$phisicalPeopleCreation['error']}");
 
             $employeeRoleCreation = $this->importEmployeeBinds($spreadsheet);
             $successCount += $employeeRoleCreation['success'];
             $skippedCount += $employeeRoleCreation['skipped'];
             $errorCount += $employeeRoleCreation['error'];
 
+            $this->info("Vínculos de servidores criados com sucesso: {$employeeRoleCreation['success']} | Vínculos de servidores ignorados: {$employeeRoleCreation['skipped']} | Vínculos de servidores com erro: {$employeeRoleCreation['error']}");
+
             $legalEntityCreation = $this->importLegalEntities($spreadsheet);
             $successCount += $legalEntityCreation['success'];
             $skippedCount += $legalEntityCreation['skipped'];
             $errorCount += $legalEntityCreation['error'];
+
+            $this->info("Pessoas Jurídicas criadas com sucesso: {$legalEntityCreation['success']} | Pessoas Jurídicas ignoradas: {$legalEntityCreation['skipped']} | Pessoas Jurídicas com erro: {$legalEntityCreation['error']}");
 
             $schoolCreation = $this->importSchools($spreadsheet);
             $successCount += $schoolCreation['success'];
             $skippedCount += $schoolCreation['skipped'];
             $errorCount += $schoolCreation['error'];
 
+            $this->info("Escolas criadas com sucesso: {$schoolCreation['success']} | Escolas ignoradas: {$schoolCreation['skipped']} | Escolas com erro: {$schoolCreation['error']}");
+
             $seriesCreation = $this->importSeries($spreadsheet);
             $successCount += $seriesCreation['success'];
             $skippedCount += $seriesCreation['skipped'];
             $errorCount += $seriesCreation['error'];
 
+            $this->info("Séries criadas com sucesso: {$seriesCreation['success']} | Séries ignoradas: {$seriesCreation['skipped']} | Séries com erro: {$seriesCreation['error']}");
             DB::commit();
-
-            $this->info("Records created succesfully: {$successCount} | Skipped records: {$skippedCount} | Error records: {$errorCount}");
+            $this->info("Registros criados com sucesso: {$successCount} | Registros ignorados: {$skippedCount} | Registros com erro: {$errorCount}");
         } catch (\Exception $e) {
             $this->error($e->getMessage());
             DB::rollBack();
@@ -147,8 +167,8 @@ class ImportIgarassuDataFromXlsCommand extends Command
             $workload = (int) $lineData['D'];
             $courseStep = (int) $lineData['E'];
             $completing = $lineData['F'] === 'TRUE' ? true : false;
-            $mainEvaluationRule = $lineData['G'];
-            $alternativeEvaluationRule = $lineData['H'];
+            $mainEvaluationRule = strtolower($lineData['G']);
+            $alternativeEvaluationRule = strtolower($lineData['H']);
 
             $boundCourse = \App\Models\LegacyCourse::where('nm_curso', $course)
             ->first(['cod_curso']);
@@ -158,7 +178,6 @@ class ImportIgarassuDataFromXlsCommand extends Command
             ->first();
 
             if (!$boundCourse || !$boundMainEvaluationRule || !$boundAlternativeEvaluationRule) {
-                $this->warn('One or more bound entities was not found.');
                 continue;
             }
 
@@ -271,7 +290,6 @@ class ImportIgarassuDataFromXlsCommand extends Command
             foreach ($explodedCoursesNames as $courseName) {
                 $course = \App\Models\LegacyCourse::where('nm_curso', 'like', '%' . strtoupper($courseName) . '%')->first(['cod_curso']);
                 if(!$course) {
-                    $this->warn('Course not found: ' . $courseName);
                     continue;
                 }
                 $schoolCourseData = [
