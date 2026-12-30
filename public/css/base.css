@@ -58,7 +58,7 @@ a:hover {
 
 .ieducar-header {
   display: flex;
-  background: #47728f;
+  background: #26632f;
   height: 50px;
 }
 
@@ -181,7 +181,7 @@ a:hover {
 }
 
 .ieducar-quick-search-title {
-  color: #47728f;
+  color: #26632f;
   font-size: 12px;
   text-transform: uppercase;
   font-weight: bold;
@@ -201,7 +201,7 @@ a:hover {
 
 .ieducar-sidebar-menu li a {
   display: block;
-  color: #47728f;
+  color: #26632f;
   font-family: "Open Sans", sans-serif;
   font-size: 16px;
   padding: 17px 15px;
@@ -222,7 +222,7 @@ a:hover {
 }
 
 .ieducar-sidebar-menu li a i {
-  color: #98b0c3;
+  color: #26632f;
   font-size: 20px;
   padding-right: 10px;
   width: 32px;
@@ -253,7 +253,7 @@ a:hover {
 .ieducar-menu,
 .ieducar-sub-menu {
   list-style: none;
-  background: #e9eff7;
+  background: #f0f0f0;
 }
 
 .ieducar-sub-menu {
@@ -265,7 +265,7 @@ a:hover {
   text-decoration: none;
   display: block;
   padding: 10px;
-  color: #47728f;
+  color: #26632f;
   font-family: "Open Sans", sans-serif;
   font-size: 16px;
 }
